@@ -9,18 +9,36 @@
   <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
 
   <style>
-    /* DİKKAT: video ve .a-canvas boyutlarına CSS ile müdahale edilmez,
-       yoksa AR.js'in kamera/sahne oran hesabı bozulur ve görüntü yamulur. */
+    /* DİKKAT:
+       1) body kesinlikle transparent olmalı, yoksa AR.js'in videosu siyah arka planın altında kalır.
+       2) video ve .a-canvas genişlik/yükseklik değerlerine CSS ile dokunulmaz, yoksa oran yamulur. */
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #000;
+      background: transparent !important;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
+    }
+
+    /* Kamera videosu en altta görünür, 3D sahne onun hemen üstünde şeffaf durur */
+    #arjs-video, body > video {
+      z-index: 0 !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+    }
+
+    a-scene {
+      position: relative;
+      z-index: 1 !important;
+      background: transparent !important;
+    }
+
+    .a-canvas {
+      background: transparent !important;
     }
 
     /* Başlangıç Ekranı (iOS kamera/video kilidini güvenli açmak için) */
@@ -204,7 +222,7 @@
   <!-- Acil Durum / İnce Ayar Kontrolleri -->
   <div id="controls">
     <button class="ctrl-btn" id="btn-scale-down" type="button" title="Küçült">−</button>
-    <span id="scale-readout">1.0x</span>
+    <span id="scale-readout">1.00x</span>
     <button class="ctrl-btn" id="btn-scale-up" type="button" title="Büyüt">+</button>
     <div class="ctrl-divider"></div>
     <button class="ctrl-btn" id="btn-rot-left" type="button" title="Sola Döndür">↺</button>
@@ -217,6 +235,7 @@
 
   <!-- AR Sahnesi -->
   <a-scene
+    id="ar-scene"
     embedded
     vr-mode-ui="enabled: false"
     device-orientation-permission-ui="enabled: false"
@@ -266,6 +285,7 @@
       rotateStep: 15              // Döndürme adımı (derece)
     };
 
+    const sceneEl = document.getElementById('ar-scene');
     const startOverlay = document.getElementById('start-overlay');
     const startBtn = document.getElementById('start-btn');
     const statusPill = document.getElementById('status-pill');
@@ -279,6 +299,7 @@
     let currentRotY = CONFIG.defaultRotationY;
     let isModelLoaded = false;
     let isMarkerVisible = false;
+    let hasCameraError = false;
 
     function applyTransform() {
       modelEl.setAttribute('scale', `${currentScale} ${currentScale} ${currentScale}`);
@@ -288,6 +309,7 @@
     }
 
     function updateStatus() {
+      if (hasCameraError) return;
       if (!isModelLoaded) return;
       if (isMarkerVisible) {
         statusPill.textContent = 'Hiro kilitlendi';
@@ -298,10 +320,25 @@
       }
     }
 
-    // Kamera akışı oturunca AR.js'e ekran oranını zorla yeniden hesaplattır
+    // WebGL sahnesini garanti şeffaf yap ki arkadaki kamera kesintisiz görünsün
+    sceneEl.addEventListener('renderstart', () => {
+      if (sceneEl.renderer) {
+        sceneEl.renderer.setClearColor(0x000000, 0);
+      }
+    });
+
+    // Kamera hatası / izin reddi yakala
+    window.addEventListener('camera-error', () => {
+      hasCameraError = true;
+      statusPill.textContent = 'Kamera açılamadı (HTTPS ve izinleri kontrol et)';
+      statusPill.className = 'error';
+    });
+
+    // Kamera akışı oturunca videoyu öne al ve AR.js'e ekran oranını yeniden hesaplattır
     function syncCameraAspect() {
-      const video = document.querySelector('#arjs-video, video');
+      const video = document.querySelector('#arjs-video, body > video');
       if (video) {
+        video.style.zIndex = '0';
         video.setAttribute('playsinline', '');
         video.setAttribute('webkit-playsinline', '');
         video.muted = true;
@@ -312,13 +349,15 @@
       window.dispatchEvent(new Event('resize'));
     }
 
-    // Video elementi DOM'a eklendiği an metadata bekleyip oranı eşitle
+    // Video elementi DOM'a eklendiği an yakala
     const observer = new MutationObserver(() => {
-      const video = document.querySelector('#arjs-video, video');
+      const video = document.querySelector('#arjs-video, body > video');
       if (video && !video.dataset.aspectBound) {
         video.dataset.aspectBound = '1';
+        video.style.zIndex = '0';
         video.setAttribute('playsinline', '');
         video.setAttribute('webkit-playsinline', '');
+        video.muted = true;
         video.addEventListener('loadedmetadata', () => {
           syncCameraAspect();
           setTimeout(syncCameraAspect, 350);
