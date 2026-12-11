@@ -1,123 +1,400 @@
 <!DOCTYPE html>
-<html>
+<html lang="tr">
 <head>
-    <title>Mimari AR Sergisi</title>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
-    <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            position: fixed;
-            inset: 0;
-        }
-        a-scene {
-            overflow: visible !important;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Mimari Mobilya AR Sunumu</title>
+
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+
+  <style>
+    /* DİKKAT: video ve .a-canvas boyutlarına CSS ile müdahale edilmez,
+       yoksa AR.js'in kamera/sahne oran hesabı bozulur ve görüntü yamulur. */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* Başlangıç Ekranı (iOS kamera/video kilidini güvenli açmak için) */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(12, 12, 14, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: #fff;
+      padding: 24px;
+      box-sizing: border-box;
+      transition: opacity 0.25s ease;
+    }
+
+    #start-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #start-overlay h1 {
+      margin: 0 0 10px 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+    }
+
+    #start-overlay p {
+      margin: 0 0 28px 0;
+      font-size: 14px;
+      color: #b5b5be;
+      max-width: 300px;
+      line-height: 1.5;
+    }
+
+    #start-btn {
+      background: #ffffff;
+      color: #111111;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 32px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    #start-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Üst Durum Çubuğu */
+    #status-pill {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 500;
+      background: rgba(15, 15, 18, 0.72);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #f3f3f5;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+      white-space: nowrap;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    #status-pill.locked {
+      background: rgba(20, 90, 48, 0.78);
+      border-color: rgba(74, 222, 128, 0.45);
+    }
+
+    #status-pill.error {
+      background: rgba(135, 24, 24, 0.85);
+      border-color: rgba(248, 113, 113, 0.5);
+    }
+
+    /* Alt Kontrol Barı */
+    #controls {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 15, 18, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 8px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    #controls.minimized {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(12px);
+    }
+
+    .ctrl-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .ctrl-btn:active {
+      background: rgba(255, 255, 255, 0.28);
+      transform: scale(0.93);
+    }
+
+    .ctrl-divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.18);
+      margin: 0 2px;
+    }
+
+    #scale-readout {
+      color: #d4d4dc;
+      font-size: 12px;
+      min-width: 42px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Kontrolleri Gizle/Göster Butonu */
+    #toggle-ui-btn {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      right: 16px;
+      z-index: 501;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 15, 18, 0.72);
+      color: #fff;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+  </style>
 </head>
-
 <body>
-    <a-scene
-        xr-mode-ui="enabled: false"
-        renderer="logarithmicDepthBuffer: true; antialias: true; colorManagement: true;"
-        arjs="sourceType: webcam; debugUIEnabled: false;"
-    >
-        <a-marker
-            preset="hiro"
-            smooth="true"
-            smoothCount="5"
-            smoothTolerance="0.01"
-            smoothThreshold="2"
-        >
-            <a-entity
-                position="0 0 0"
-                scale="4 4 2"
-                rotation="0 -90 0"
-                gltf-model="url(https://mivft.github.io/AR-Sergi/zoktaymobilyar.glb)"
-            ></a-entity>
-        </a-marker>
 
-        <a-entity camera></a-entity>
-    </a-scene>
+  <!-- Giriş Ekranı -->
+  <div id="start-overlay">
+    <h1>Mimari Mobilya AR</h1>
+    <p>Başlattıktan sonra kamerayı yerdeki Hiro işaretçisine doğrultun ve mobilyanın etrafında serbestçe dolaşın.</p>
+    <button id="start-btn" type="button">AR'ı Başlat</button>
+  </div>
 
-    <script>
-        function syncARCanvas() {
-            const scene = document.querySelector('a-scene');
-            const video = document.querySelector('#arjs-video, video');
-            const canvas = scene && (scene.canvas || document.querySelector('canvas.a-canvas'));
+  <!-- Durum Göstergesi -->
+  <div id="status-pill">Model yükleniyor...</div>
 
-            if (!video || !canvas || !video.videoWidth || !video.videoHeight) return;
+  <!-- Acil Durum / İnce Ayar Kontrolleri -->
+  <div id="controls">
+    <button class="ctrl-btn" id="btn-scale-down" type="button" title="Küçült">−</button>
+    <span id="scale-readout">1.0x</span>
+    <button class="ctrl-btn" id="btn-scale-up" type="button" title="Büyüt">+</button>
+    <div class="ctrl-divider"></div>
+    <button class="ctrl-btn" id="btn-rot-left" type="button" title="Sola Döndür">↺</button>
+    <button class="ctrl-btn" id="btn-rot-right" type="button" title="Sağa Döndür">↻</button>
+    <div class="ctrl-divider"></div>
+    <button class="ctrl-btn" id="btn-reset" type="button" title="Sıfırla">⟳</button>
+  </div>
 
-            const vw = video.videoWidth;
-            const vh = video.videoHeight;
-            const sw = window.innerWidth;
-            const sh = window.innerHeight;
+  <button id="toggle-ui-btn" type="button" title="Kontrolleri Gizle/Göster">👁</button>
 
-            const videoAspect = vw / vh;
-            const screenAspect = sw / sh;
+  <!-- AR Sahnesi -->
+  <a-scene
+    embedded
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+    renderer="antialias: true; alpha: true; colorManagement: true; precision: mediump;"
+    arjs="sourceType: webcam; debugUIEnabled: false;">
 
-            let w, h, ml, mt;
-            if (screenAspect < videoAspect) {
-                h = sh;
-                w = sh * videoAspect;
-                ml = (sw - w) / 2;
-                mt = 0;
-            } else {
-                w = sw;
-                h = sw / videoAspect;
-                ml = 0;
-                mt = (sh - h) / 2;
-            }
+    <a-assets timeout="30000">
+      <a-asset-item id="mobilya-glb" src="./zoktaymobilyar.glb"></a-asset-item>
+    </a-assets>
 
-            const wInt = Math.round(w);
-            const hInt = Math.round(h);
-            const wPx = wInt + 'px';
-            const hPx = hInt + 'px';
-            const mlPx = Math.round(ml) + 'px';
-            const mtPx = Math.round(mt) + 'px';
+    <!-- Dengeli Stüdyo Aydınlatması (PBR materyaller kararmasın diye) -->
+    <a-entity light="type: ambient; color: #ffffff; intensity: 0.9"></a-entity>
+    <a-entity light="type: hemisphere; color: #ffffff; groundColor: #8c8c8c; intensity: 0.8"></a-entity>
+    <a-entity light="type: directional; color: #fffaf0; intensity: 1.1" position="2 5 3"></a-entity>
+    <a-entity light="type: directional; color: #dce8ff; intensity: 0.45" position="-3 2 -2"></a-entity>
 
-            if (
-                canvas.style.width === wPx &&
-                canvas.style.height === hPx &&
-                canvas.style.marginLeft === mlPx &&
-                canvas.style.marginTop === mtPx &&
-                video.style.width === wPx &&
-                video.style.height === hPx
-            ) {
-                return;
-            }
+    <!-- Hiro İşaretçisi (Titreme önleyici smooth açık) -->
+    <a-marker
+      id="hiro-marker"
+      preset="hiro"
+      smooth="true"
+      smoothCount="10"
+      smoothTolerance="0.01"
+      smoothThreshold="5">
 
-            [video, canvas].forEach((el, i) => {
-                el.style.setProperty('position', 'fixed', 'important');
-                el.style.setProperty('top', '0px', 'important');
-                el.style.setProperty('left', '0px', 'important');
-                el.style.setProperty('width', wPx, 'important');
-                el.style.setProperty('height', hPx, 'important');
-                el.style.setProperty('margin-left', mlPx, 'important');
-                el.style.setProperty('margin-top', mtPx, 'important');
-                el.style.setProperty('max-width', 'none', 'important');
-                el.style.setProperty('max-height', 'none', 'important');
-                el.style.setProperty('z-index', i === 0 ? '-2' : '1', 'important');
-            });
+      <a-entity
+        id="mobilya-entity"
+        gltf-model="#mobilya-glb"
+        position="0 0 0"
+        rotation="0 0 0"
+        scale="1 1 1">
+      </a-entity>
+    </a-marker>
 
-            if (scene.renderer) {
-                scene.renderer.setSize(wInt, hInt, false);
-            }
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <script>
+    // =====================================================
+    // HIZLI AYARLAR (Test sonrası buradan tek tıkla oyna)
+    // =====================================================
+    const CONFIG = {
+      defaultScale: 1.0,          // Başlangıç ölçeği (Hiro kenarı = 1 birim)
+      defaultRotationY: 0,        // Başlangıç Y açısı (derece)
+      defaultPosition: [0, 0, 0], // [X, Y(yükseklik), Z]
+      scaleStep: 1.15,            // +/- tuşuna basınca büyüme çarpanı
+      rotateStep: 15              // Döndürme adımı (derece)
+    };
+
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const statusPill = document.getElementById('status-pill');
+    const controls = document.getElementById('controls');
+    const toggleUiBtn = document.getElementById('toggle-ui-btn');
+    const scaleReadout = document.getElementById('scale-readout');
+    const marker = document.getElementById('hiro-marker');
+    const modelEl = document.getElementById('mobilya-entity');
+
+    let currentScale = CONFIG.defaultScale;
+    let currentRotY = CONFIG.defaultRotationY;
+    let isModelLoaded = false;
+    let isMarkerVisible = false;
+
+    function applyTransform() {
+      modelEl.setAttribute('scale', `${currentScale} ${currentScale} ${currentScale}`);
+      modelEl.setAttribute('rotation', `0 ${currentRotY} 0`);
+      modelEl.setAttribute('position', CONFIG.defaultPosition.join(' '));
+      scaleReadout.textContent = `${currentScale.toFixed(2)}x`;
+    }
+
+    function updateStatus() {
+      if (!isModelLoaded) return;
+      if (isMarkerVisible) {
+        statusPill.textContent = 'Hiro kilitlendi';
+        statusPill.className = 'locked';
+      } else {
+        statusPill.textContent = 'Kamerayı Hiro işaretçisine doğrultun';
+        statusPill.className = '';
+      }
+    }
+
+    // Kamera akışı oturunca AR.js'e ekran oranını zorla yeniden hesaplattır
+    function syncCameraAspect() {
+      const video = document.querySelector('#arjs-video, video');
+      if (video) {
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        video.muted = true;
+        if (video.paused) {
+          video.play().catch(() => {});
         }
+      }
+      window.dispatchEvent(new Event('resize'));
+    }
 
-        window.addEventListener('camera-init', () => setTimeout(syncARCanvas, 100));
-        window.addEventListener('resize', () => {
-            syncARCanvas();
-            setTimeout(syncARCanvas, 200);
+    // Video elementi DOM'a eklendiği an metadata bekleyip oranı eşitle
+    const observer = new MutationObserver(() => {
+      const video = document.querySelector('#arjs-video, video');
+      if (video && !video.dataset.aspectBound) {
+        video.dataset.aspectBound = '1';
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        video.addEventListener('loadedmetadata', () => {
+          syncCameraAspect();
+          setTimeout(syncCameraAspect, 350);
         });
-        window.addEventListener('orientationchange', () => setTimeout(syncARCanvas, 300));
-        setInterval(syncARCanvas, 300);
-    </script>
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    // Ekran döndürmede / adres çubuğu değişiminde oranı koru
+    window.addEventListener('orientationchange', () => {
+      setTimeout(syncCameraAspect, 300);
+    });
+
+    // Başlat Butonu
+    startBtn.addEventListener('click', () => {
+      startOverlay.classList.add('hidden');
+      syncCameraAspect();
+      setTimeout(syncCameraAspect, 300);
+    });
+
+    // Model Yüklenme Durumu
+    modelEl.addEventListener('model-loaded', () => {
+      isModelLoaded = true;
+      applyTransform();
+      updateStatus();
+    });
+
+    modelEl.addEventListener('model-error', (e) => {
+      console.error('GLB yükleme hatası:', e);
+      statusPill.textContent = 'zoktaymobilyar.glb bulunamadı / yüklenemedi';
+      statusPill.className = 'error';
+    });
+
+    // Marker Takibi
+    marker.addEventListener('markerFound', () => {
+      isMarkerVisible = true;
+      updateStatus();
+    });
+
+    marker.addEventListener('markerLost', () => {
+      isMarkerVisible = false;
+      updateStatus();
+    });
+
+    // Kontrol Butonları
+    document.getElementById('btn-scale-up').addEventListener('click', () => {
+      currentScale = Math.min(currentScale * CONFIG.scaleStep, 20);
+      applyTransform();
+    });
+
+    document.getElementById('btn-scale-down').addEventListener('click', () => {
+      currentScale = Math.max(currentScale / CONFIG.scaleStep, 0.05);
+      applyTransform();
+    });
+
+    document.getElementById('btn-rot-left').addEventListener('click', () => {
+      currentRotY = (currentRotY - CONFIG.rotateStep) % 360;
+      applyTransform();
+    });
+
+    document.getElementById('btn-rot-right').addEventListener('click', () => {
+      currentRotY = (currentRotY + CONFIG.rotateStep) % 360;
+      applyTransform();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      currentScale = CONFIG.defaultScale;
+      currentRotY = CONFIG.defaultRotationY;
+      applyTransform();
+    });
+
+    toggleUiBtn.addEventListener('click', () => {
+      controls.classList.toggle('minimized');
+    });
+
+    applyTransform();
+  </script>
 </body>
 </html>
